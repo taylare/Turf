@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const { MAX_PLAYERS, STEPS, createBoard, spawn, tick, scores } = require('./game');
+const { LEVELS, BOT_NAMES, chooseDirection } = require('./bots');
 
 const TICK_MS = 140;
 const COUNTDOWN_MS = 3000;
@@ -19,8 +20,12 @@ function createRooms({ saveRound = async () => null, tickMs = TICK_MS, countdown
   const rooms = new Map();
 
   const send = (socket, message) => {
-    if (socket.readyState === 1) socket.send(JSON.stringify(message));
+    // Bots have no connection to send to
+    if (socket?.readyState === 1) socket.send(JSON.stringify(message));
   };
+
+  // The first person at the table runs the game, never a bot
+  const hostOf = (room) => room.players.find((player) => !player.level);
 
   function broadcast(room, extra = {}) {
     for (const player of room.players) {
@@ -29,9 +34,9 @@ function createRooms({ saveRound = async () => null, tickMs = TICK_MS, countdown
         code: room.code,
         phase: room.phase,
         you: player.seat,
-        host: room.players[0].seat,
+        host: hostOf(room).seat,
         board: room.board.join(''),
-        players: room.players.map(({ seat, name, x, y }) => ({ seat, name, x, y })),
+        players: room.players.map(({ seat, name, x, y, level = null }) => ({ seat, name, x, y, level })),
         scores: scores(room.board, room.players),
         msLeft: Math.max(0, room.endsAt - Date.now()),
         replay: room.replay,
@@ -39,6 +44,8 @@ function createRooms({ saveRound = async () => null, tickMs = TICK_MS, countdown
       });
     }
   }
+
+  const isRunning = (room) => room.phase === 'countdown' || room.phase === 'playing';
 
   function join(socket, { name, code }) {
     const cleanName = String(name || '').trim().slice(0, 14);
@@ -53,26 +60,53 @@ function createRooms({ saveRound = async () => null, tickMs = TICK_MS, countdown
       room = { code: fresh, phase: 'lobby', players: [], board: createBoard(), endsAt: 0, timer: null, replay: null };
       rooms.set(fresh, room);
     }
-    if (room.players.length >= MAX_PLAYERS) return send(socket, { type: 'error', message: 'That game is full.' });
-    if (room.phase === 'countdown' || room.phase === 'playing') {
+    if (isRunning(room)) {
       return send(socket, { type: 'error', message: 'A round is under way. Try again when it ends.' });
     }
+    if (room.players.length >= MAX_PLAYERS) {
+      const bot = room.players.findLast((player) => player.level);
+      if (!bot) return send(socket, { type: 'error', message: 'That game is full.' });
+      remove(room, bot);
+    }
 
-    // Each player takes the lowest free seat, which also decides their colour
-    let seat = 1;
-    while (room.players.some((player) => player.seat === seat)) seat += 1;
-    const player = { seat, name: cleanName, socket };
-    room.players.push(player);
-    spawn(room.board, player);
+    const player = seatPlayer(room, { name: cleanName, socket });
     socket.turf = { room, player };
     broadcast(room);
   }
 
+  /** Give a player the lowest free seat, which also decides their colour. */
+  function seatPlayer(room, details) {
+    let seat = 1;
+    while (room.players.some((player) => player.seat === seat)) seat += 1;
+    const player = { seat, ...details };
+    room.players.push(player);
+    spawn(room.board, player);
+    return player;
+  }
+
+  function addBot(room, level) {
+    if (!LEVELS.includes(level) || room.players.length >= MAX_PLAYERS) return;
+    const taken = new Set(room.players.map((player) => player.name));
+    const name = BOT_NAMES.find((each) => !taken.has(each)) || 'Bot';
+    seatPlayer(room, { name, level });
+    broadcast(room);
+  }
+
+  /** Take a player out and hand their tiles back. */
+  function remove(room, player) {
+    room.players = room.players.filter((each) => each !== player);
+    room.board = room.board.map((owner) => (owner === player.seat ? 0 : owner));
+  }
+
   function start(room, player) {
-    if (player !== room.players[0] || room.phase === 'countdown' || room.phase === 'playing') return;
+    if (player !== hostOf(room) || isRunning(room)) return;
     room.board = createBoard();
     room.replay = null;
-    room.players.forEach((each) => spawn(room.board, each));
+    room.players.forEach((each) => {
+      spawn(room.board, each);
+      // Bots forget what they were doing last round
+      each.plan = [];
+    });
     room.phase = 'countdown';
     room.endsAt = Date.now() + countdownMs;
     broadcast(room);
@@ -85,6 +119,9 @@ function createRooms({ saveRound = async () => null, tickMs = TICK_MS, countdown
     room.phase = 'playing';
     room.endsAt = Date.now() + roundMs;
     room.timer = setInterval(() => {
+      for (const bot of room.players.filter((player) => player.level)) {
+        bot.direction = chooseDirection(room.board, bot);
+      }
       const captures = tick(room.board, room.players);
       count += 1;
       if (count % TICKS_PER_FRAME === 0) frames.push(room.board.join(''));
@@ -99,8 +136,10 @@ function createRooms({ saveRound = async () => null, tickMs = TICK_MS, countdown
     frames.push(room.board.join(''));
     const results = scores(room.board, room.players);
     broadcast(room);
+    // Wins only count between people, so bots are marked for the leaderboard to skip
+    const bots = new Set(room.players.filter((player) => player.level).map((player) => player.seat));
     // The replay is a bonus: the game carries on if the Python service is down
-    const replay = await saveRound({ frames, results }).catch(() => null);
+    const replay = await saveRound({ frames, results: results.map((result) => ({ ...result, bot: bots.has(result.seat) })) }).catch(() => null);
     if (replay && room.phase === 'results') {
       room.replay = replay;
       broadcast(room);
@@ -110,9 +149,9 @@ function createRooms({ saveRound = async () => null, tickMs = TICK_MS, countdown
   function leave(socket) {
     if (!socket.turf) return;
     const { room, player } = socket.turf;
-    room.players = room.players.filter((each) => each !== player);
-    room.board = room.board.map((owner) => (owner === player.seat ? 0 : owner));
-    if (room.players.length === 0) {
+    remove(room, player);
+    // A game with only bots left has nobody watching, so it is closed
+    if (!hostOf(room)) {
       // One of these applies, and clearing a timer of the other kind is harmless
       clearTimeout(room.timer);
       clearInterval(room.timer);
@@ -134,6 +173,15 @@ function createRooms({ saveRound = async () => null, tickMs = TICK_MS, countdown
     if (!socket.turf) return;
     const { room, player } = socket.turf;
     if (message?.type === 'start') start(room, player);
+    if (player === hostOf(room) && !isRunning(room)) {
+      if (message?.type === 'addBot') addBot(room, message.level);
+      if (message?.type === 'removeBot') {
+        const bot = room.players.find((each) => each.level && each.seat === message.seat);
+        if (!bot) return;
+        remove(room, bot);
+        broadcast(room);
+      }
+    }
     if (message?.type === 'turn' && room.phase === 'playing' && Object.hasOwn(STEPS, message.direction)) {
       player.direction = message.direction;
     }

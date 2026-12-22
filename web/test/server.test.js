@@ -50,3 +50,36 @@ test('two players share a room and play a round to the end', async () => {
   guest.socket.close();
   server.close();
 });
+
+test('the host can add and remove bots, and they play the round', async () => {
+  const saved = [];
+  const server = createServer({
+    tickMs: 5,
+    countdownMs: 10,
+    roundMs: 200,
+    saveRound: async (round) => (saved.push(round), 'abc.gif'),
+  }).listen(0);
+  const host = await connect(`ws://127.0.0.1:${server.address().port}/play`);
+  const lobby = host.until((message) => message.type === 'state');
+  host.say({ type: 'join', name: 'Joseph' });
+  await lobby;
+
+  const filled = host.until((message) => message.players?.length === 3);
+  host.say({ type: 'addBot', level: 'hard' });
+  host.say({ type: 'addBot', level: 'easy' });
+  const { players } = await filled;
+  assert.deepEqual(players.map((player) => player.level), [null, 'hard', 'easy']);
+
+  const trimmed = host.until((message) => message.players?.length === 2);
+  host.say({ type: 'removeBot', seat: 3 });
+  await trimmed;
+
+  const finished = host.until((message) => message.replay);
+  host.say({ type: 'start' });
+  const { scores } = await finished;
+  assert.ok(scores.find((score) => score.name === 'Mochi').tiles > 9);
+  assert.deepEqual(saved[0].results.map((result) => result.bot).sort(), [false, true]);
+
+  host.socket.close();
+  server.close();
+});
