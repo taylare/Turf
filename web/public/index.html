@@ -15,6 +15,7 @@
 
   <!-- Start screen -->
   <main id="home">
+    <div id="parade" aria-hidden="true"></div>
     <h1>Claim your ground</h1>
     <p class="lead">Paint the ground you run over. Fence an area in and it's all yours. Most turf after 90 seconds wins.</p>
     <form id="join">
@@ -33,6 +34,7 @@
       <canvas id="board" width="560" height="560" aria-label="Game board"></canvas>
       <p id="countdown" hidden></p>
       <div id="results" hidden>
+        <div id="champions"></div>
         <h2 id="winner"></h2>
         <img id="replay" alt="Replay of the round" hidden>
         <button id="again" class="button">Play again</button>
@@ -55,6 +57,7 @@
   </main>
 
   <p id="toast" role="alert" hidden></p>
+  <script src="/critters.js"></script>
   <script src="/turf.js"></script>
 </body>
 </html>
