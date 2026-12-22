@@ -215,7 +215,8 @@ function update(next) {
   // Only the host manages bots, and only between rounds
   const canManage = isHost && (phase === 'lobby' || phase === 'results');
   $('#bots').hidden = !canManage || players.length >= MAX_PLAYERS;
-  // Phones switch to a one-screen layout while a round is on
+  // Phones switch to a one-screen layout while a round is on, starting from the top
+  if (phaseChanged) window.scrollTo(0, 0);
   document.body.classList.toggle('in-round', phase === 'countdown' || phase === 'playing');
   // The arrows are only useful while playing
   $('.pad').classList.toggle('idle', phase === 'lobby' || phase === 'results');

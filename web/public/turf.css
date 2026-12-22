@@ -88,24 +88,28 @@ body { padding-bottom: env(safe-area-inset-bottom); -webkit-tap-highlight-color:
 #game, header { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #game img { pointer-events: none; -webkit-user-drag: none; }
 
-/* During a round on a phone, everything fits on one screen */
+/* During a round on a phone, the game is pinned to the part of the screen you can see */
 @media (pointer: coarse) {
   body.in-round { overflow: hidden; overscroll-behavior: none; }
   .in-round header { display: none; }
-  .in-round #game { padding-top: max(8px, env(safe-area-inset-top)); }
-  .in-round #scores { grid-template-columns: repeat(4, 1fr); gap: 4px; }
-  .in-round #scores li { justify-content: center; gap: 2px; padding: 2px 2px 6px; }
+  .in-round #game { position: fixed; top: 0; left: 0; right: 0; height: 100dvh; gap: 8px; padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom)); }
+  /* All the scores share one row, however many are playing */
+  .in-round #scores { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+  .in-round #scores li { flex-direction: column; justify-content: center; gap: 0; padding: 2px 0 6px; }
   .in-round #scores img { width: 24px; height: 24px; }
   .in-round #scores .who { display: none; }
-  .in-round #scores strong { font-size: 0.9rem; }
-  /* The board shrinks on short screens so the arrows stay in view */
-  .in-round .stage { width: 100%; max-width: calc(100dvh - 290px); margin-inline: auto; }
+  .in-round #scores strong { font-size: 0.85rem; }
+  /* The board takes whatever height is left over and stays square */
+  .in-round .stage { flex: 1; min-height: 0; margin: 0; display: grid; place-items: center; container-type: size; }
+  .in-round #board { width: min(100cqw, calc(100cqh - 10px)); }
+  .in-round .pad { flex: none; }
+  .in-round .pad button { height: clamp(48px, 8dvh, 62px); }
 }
 
 /* Phone on its side: board on the left, everything else beside it */
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
-  .in-round #game { display: grid; grid-template-columns: auto minmax(0, 260px); grid-template-rows: auto auto 1fr; justify-content: center; align-items: start; column-gap: 16px; max-width: none; }
-  .in-round .stage { grid-column: 1; grid-row: 1 / -1; width: calc(100dvh - 32px); max-width: none; margin: 0; }
+  .in-round #game { display: grid; grid-template-columns: calc(100dvh - 20px) minmax(0, 260px); grid-template-rows: auto auto minmax(0, 1fr); justify-content: center; column-gap: 16px; max-width: none; }
+  .in-round .stage { grid-column: 1; grid-row: 1 / -1; height: 100%; }
   .in-round .bar, .in-round #scores { grid-column: 2; }
-  .in-round .pad { grid-column: 2; align-self: end; width: 100%; }
+  .in-round .pad { grid-column: 2; align-self: end; }
 }
