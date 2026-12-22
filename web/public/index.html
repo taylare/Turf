@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Turf: claim your ground</title>
+  <link rel="icon" href="/turf.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/turf.css">
+</head>
+<body>
+  <header>
+    <a href="/" class="brand"><img src="/turf.svg" alt="" width="34" height="34">Turf</a>
+    <button id="invite" class="quiet" hidden>Copy invite link</button>
+  </header>
+
+  <!-- Start screen -->
+  <main id="home">
+    <h1>Claim your ground</h1>
+    <p class="lead">Paint the ground you run over. Fence an area in and it's all yours. Most turf after 90 seconds wins.</p>
+    <form id="join">
+      <input id="name" placeholder="Your name" aria-label="Your name" maxlength="14" autocomplete="given-name" required>
+      <input id="code" placeholder="Game code (blank for a new game)" aria-label="Game code" maxlength="4" autocomplete="off">
+      <button class="button">Play</button>
+    </form>
+    <ol id="leaders"></ol>
+  </main>
+
+  <!-- A game in progress -->
+  <main id="game" hidden>
+    <div class="bar"><strong id="status"></strong><span id="timer"></span></div>
+    <ul id="scores"></ul>
+    <div class="stage">
+      <canvas id="board" width="560" height="560" aria-label="Game board"></canvas>
+      <p id="countdown" hidden></p>
+      <div id="results" hidden>
+        <h2 id="winner"></h2>
+        <img id="replay" alt="Replay of the round" hidden>
+        <button id="again" class="button">Play again</button>
+        <p id="waiting">Waiting for the host to start another round.</p>
+      </div>
+    </div>
+    <button id="start" class="button" hidden>Start round</button>
+    <div class="pad" aria-label="Direction buttons">
+      <button data-direction="up" aria-label="Up">▲</button>
+      <button data-direction="left" aria-label="Left">◀</button>
+      <button data-direction="down" aria-label="Down">▼</button>
+      <button data-direction="right" aria-label="Right">▶</button>
+    </div>
+  </main>
+
+  <p id="toast" role="alert" hidden></p>
+  <script src="/turf.js"></script>
+</body>
+</html>
