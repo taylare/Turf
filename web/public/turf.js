@@ -25,6 +25,8 @@ let previousBoard = '';
 let glides = new Map();
 let paintedAt = new Array(SIZE * SIZE).fill(0);
 let scoresShown = '';
+// When the current countdown finishes, on this device's clock
+let countdownEndsAt = 0;
 let toastTimer;
 
 function toast(message) {
@@ -132,8 +134,15 @@ function drawCritter(player, now, leader) {
   if (leader) drawCrown(centreX, Math.max(0, labelY - tile * 1.8));
 }
 
+/** The server only sends the countdown once, so the numbers are counted here. */
+function showCountdown(now) {
+  const seconds = String(Math.max(1, Math.ceil((countdownEndsAt - now) / 1000)));
+  if ($('#countdown').textContent !== seconds) $('#countdown').textContent = seconds;
+}
+
 function frame(now) {
   if (state) {
+    if (state.phase === 'countdown') showCountdown(now);
     drawBoard(now);
     const [first, second] = state.scores;
     const leader = state.phase === 'playing' && second && first.tiles > second.tiles ? first.seat : null;
@@ -196,7 +205,10 @@ function update(next) {
   $('#status').textContent = { lobby: `Game ${state.code}`, countdown: 'Get ready', playing: 'Grab it!', results: 'Time' }[phase];
   $('#timer').textContent = phase === 'playing' ? `${seconds}s` : '';
   $('#countdown').hidden = phase !== 'countdown';
-  $('#countdown').textContent = seconds || '';
+  if (phase === 'countdown') {
+    countdownEndsAt = now + msLeft;
+    showCountdown(now);
+  }
   $('#start').hidden = !(phase === 'lobby' && isHost);
   $('#results').hidden = phase !== 'results';
   $('#again').hidden = !isHost;
