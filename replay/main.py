@@ -26,6 +26,7 @@ class Result(BaseModel):
     seat: int = Field(ge=1, le=8)
     name: str = Field(min_length=1, max_length=14)
     tiles: int = Field(ge=0, le=SIZE * SIZE)
+    bot: bool = False
 
 
 class Round(BaseModel):
@@ -65,9 +66,10 @@ def save_round(round_: Round):
 
     top = max(result.tiles for result in round_.results)
     with closing(database()) as connection, connection:
-        for result in round_.results:
-            # A win needs someone to beat, so solo practice does not count
-            won = int(len(round_.results) > 1 and result.tiles == top)
+        people = [result for result in round_.results if not result.bot]
+        for result in people:
+            # A win needs another person to beat, and no bot finishing ahead
+            won = int(len(people) > 1 and result.tiles == top)
             connection.execute(
                 "INSERT INTO players VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET "
                 "wins = wins + excluded.wins, best = MAX(best, excluded.best)",

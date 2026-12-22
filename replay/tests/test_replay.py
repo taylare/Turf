@@ -15,3 +15,13 @@ def test_saves_a_replay_and_counts_the_win(tmp_path, monkeypatch):
     assert client.get(f"/replays/{name}").content.startswith(b"GIF")
     assert client.get("/leaderboard").json()[0] == {"name": "Valerie", "wins": 1, "best": 400}
     assert client.get("/replays/turf.db").status_code == 404
+
+
+def test_bots_stay_off_the_leaderboard(tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "DATA_DIR", tmp_path)
+    client = TestClient(main.app)
+    results = [{"seat": 1, "name": "Valerie", "tiles": 90}, {"seat": 2, "name": "Mochi", "tiles": 9, "bot": True}]
+
+    client.post("/rounds", json={"frames": ["0" * 784], "results": results})
+
+    assert client.get("/leaderboard").json() == [{"name": "Valerie", "wins": 0, "best": 90}]
