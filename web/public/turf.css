@@ -54,8 +54,9 @@ button { cursor: pointer; }
 #replay { width: 45%; border-radius: 8px; image-rendering: pixelated; }
 #results .button { padding: 10px 24px; }
 
-.pad { display: grid; grid-template-columns: repeat(3, 68px); gap: 8px; justify-content: center; }
-.pad button { height: 54px; border: 0; background: var(--plot); color: var(--cream); user-select: none; touch-action: manipulation; }
+.pad { display: grid; grid-template-columns: repeat(3, minmax(0, 96px)); gap: 8px; justify-content: center; touch-action: none; }
+.pad button { display: grid; place-items: center; height: 62px; border: 0; background: var(--plot); color: var(--cream); touch-action: none; }
+.pad svg { width: 24px; height: 24px; fill: currentColor; pointer-events: none; }
 .pad button:active { background: var(--sun); color: var(--night); }
 .pad [data-direction='up'] { grid-column: 2; }
 .pad [data-direction='left'] { grid-column: 1; }
@@ -79,3 +80,32 @@ button { cursor: pointer; }
 #champions { display: flex; justify-content: center; }
 #champions img { width: 78px; height: 78px; }
 @keyframes bob { to { translate: 0 -7px; } }
+
+/* Quick taps must never zoom the page */
+html, body, button { touch-action: manipulation; }
+body { padding-bottom: env(safe-area-inset-bottom); -webkit-tap-highlight-color: transparent; }
+/* Nothing on the game screen can be highlighted or opens a copy menu */
+#game, header { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#game img { pointer-events: none; -webkit-user-drag: none; }
+
+/* During a round on a phone, everything fits on one screen */
+@media (pointer: coarse) {
+  body.in-round { overflow: hidden; overscroll-behavior: none; }
+  .in-round header { display: none; }
+  .in-round #game { padding-top: max(8px, env(safe-area-inset-top)); }
+  .in-round #scores { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .in-round #scores li { justify-content: center; gap: 2px; padding: 2px 2px 6px; }
+  .in-round #scores img { width: 24px; height: 24px; }
+  .in-round #scores .who { display: none; }
+  .in-round #scores strong { font-size: 0.9rem; }
+  /* The board shrinks on short screens so the arrows stay in view */
+  .in-round .stage { width: 100%; max-width: calc(100dvh - 290px); margin-inline: auto; }
+}
+
+/* Phone on its side: board on the left, everything else beside it */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
+  .in-round #game { display: grid; grid-template-columns: auto minmax(0, 260px); grid-template-rows: auto auto 1fr; justify-content: center; align-items: start; column-gap: 16px; max-width: none; }
+  .in-round .stage { grid-column: 1; grid-row: 1 / -1; width: calc(100dvh - 32px); max-width: none; margin: 0; }
+  .in-round .bar, .in-round #scores { grid-column: 2; }
+  .in-round .pad { grid-column: 2; align-self: end; width: 100%; }
+}

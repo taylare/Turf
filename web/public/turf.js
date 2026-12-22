@@ -215,6 +215,8 @@ function update(next) {
   // Only the host manages bots, and only between rounds
   const canManage = isHost && (phase === 'lobby' || phase === 'results');
   $('#bots').hidden = !canManage || players.length >= MAX_PLAYERS;
+  // Phones switch to a one-screen layout while a round is on
+  document.body.classList.toggle('in-round', phase === 'countdown' || phase === 'playing');
   // The arrows are only useful while playing
   $('.pad').classList.toggle('idle', phase === 'lobby' || phase === 'results');
   $('#waiting').hidden = isHost;
@@ -318,6 +320,11 @@ document.addEventListener('keydown', (event) => {
 });
 for (const button of document.querySelectorAll('[data-direction]')) {
   button.addEventListener('pointerdown', () => turn(button.dataset.direction));
+}
+
+// A long press on the game must not start selecting or open a menu
+for (const type of ['contextmenu', 'selectstart', 'dblclick']) {
+  $('#game').addEventListener(type, (event) => event.preventDefault());
 }
 
 // Swiping on the board steers too, and one long swipe can turn several times
