@@ -4,13 +4,6 @@ const SIZE = 28;
 const MAX_PLAYERS = 8;
 // Matches the colours used by the replay. Seat 0 is unclaimed ground
 const COLOURS = ['#2a1d44', '#ff6b6b', '#4dd4ac', '#ffd166', '#6ea8fe', '#f78fd2', '#ff9f45', '#b69cff', '#a8e05f'];
-// Pixel critters: k is the outline, c the player's colour, w the muzzle
-const CRITTERS = [
-  ['k......k', 'kk....kk', 'kckkkkck', 'kcccccck', 'kckcckck', 'kccwwcck', '.kwwwwk.', '..kkkk..'], // cat
-  ['.kk..kk.', 'kwkkkkwk', 'kkccccck', 'kcccccck', 'kcccccck', 'kwwwwwwk', '.kcccck.', '..kkkk..'], // frog
-  ['.k....k.', 'kck..kck', 'kck..kck', 'kcckkcck', 'kckcckck', 'kccwwcck', '.kcccck.', '..kkkk..'], // bunny
-  ['kk....kk', 'kckkkkck', 'kcccccck', 'kckcckck', 'kccwwcck', 'kcwkkwck', '.kwwwwk.', '..kkkk..'], // bear
-];
 const SWIPE_PIXELS = 18;
 const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
 
@@ -18,6 +11,9 @@ const $ = (selector) => document.querySelector(selector);
 const board = $('#board');
 const paint = board.getContext('2d');
 const tile = board.width / SIZE;
+// Matches the server clock, so critters glide from one tile to the next
+const STEP_MS = 140;
+const POP_MS = 220;
 const stillPreferred = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let socket = null;
@@ -25,6 +21,10 @@ let state = null;
 // Short-lived squares that burst out when someone captures an area or wins
 let sparks = [];
 let previousBoard = '';
+// Where each critter was drawn coming from, and when each tile last changed hands
+let glides = new Map();
+let paintedAt = new Array(SIZE * SIZE).fill(0);
+let scoresShown = '';
 let toastTimer;
 
 function toast(message) {
@@ -53,56 +53,131 @@ function burst(x, y, colour, count) {
   }
 }
 
-/** A player's critter, with the shape chosen by their seat. */
-function drawCritter(player) {
-  const rows = CRITTERS[(player.seat - 1) % CRITTERS.length];
-  const size = tile * 2.3;
-  const pixel = size / 8;
-  const left = (player.x + 0.5) * tile - size / 2;
-  const top = (player.y + 0.5) * tile - size / 2;
-  rows.forEach((row, y) => {
-    [...row].forEach((letter, x) => {
-      if (letter === '.') return;
-      paint.fillStyle = letter === 'c' ? COLOURS[player.seat] : letter === 'w' ? '#fff6e9' : '#180f2b';
-      paint.fillRect(left + x * pixel, top + y * pixel, pixel + 0.5, pixel + 0.5);
-    });
-  });
-  if (player.seat === state.you) {
-    paint.fillStyle = '#fff6e9';
-    paint.font = `600 ${tile * 0.8}px 'Pixelify Sans', monospace`;
-    paint.textAlign = 'center';
-    paint.fillText('you', (player.x + 0.5) * tile, Math.max(tile, top - 2));
+const ownerAt = (x, y) => (x < 0 || y < 0 || x >= SIZE || y >= SIZE ? 0 : Number(state.board[y * SIZE + x]));
+
+/** Owned ground is drawn as raised slabs: a light top edge and a darker front face. */
+function drawBoard(now) {
+  for (let y = 0; y < SIZE; y += 1) {
+    for (let x = 0; x < SIZE; x += 1) {
+      const owner = ownerAt(x, y);
+      // Unclaimed ground is a quiet checkerboard
+      paint.fillStyle = (x + y) % 2 ? '#2a1d44' : '#2e2149';
+      paint.fillRect(x * tile, y * tile, tile, tile);
+      if (!owner) continue;
+
+      // Newly painted tiles grow into place
+      const age = stillPreferred ? 1 : Math.min(1, (now - paintedAt[y * SIZE + x]) / POP_MS);
+      const inset = ((1 - age) * tile) / 2;
+      const colour = COLOURS[owner];
+      paint.fillStyle = colour;
+      paint.fillRect(x * tile + inset, y * tile + inset, tile - inset * 2, tile - inset * 2);
+      if (age < 1) continue;
+      if (ownerAt(x, y - 1) !== owner) {
+        paint.fillStyle = Critters.mix(colour, 0.4);
+        paint.fillRect(x * tile, y * tile, tile, tile * 0.18);
+      }
+      if (ownerAt(x, y + 1) !== owner) {
+        paint.fillStyle = Critters.mix(colour, -0.4);
+        paint.fillRect(x * tile, (y + 0.72) * tile, tile, tile * 0.28);
+      }
+    }
   }
 }
 
-function frame() {
+/** The position to draw a critter at, part of the way between two tiles. */
+function glide(player, now) {
+  const move = glides.get(player.seat);
+  if (!move) return player;
+  const share = stillPreferred ? 1 : Math.min(1, (now - move.at) / STEP_MS);
+  return { x: move.fromX + (player.x - move.fromX) * share, y: move.fromY + (player.y - move.fromY) * share };
+}
+
+function drawCrown(centreX, top) {
+  const unit = tile * 0.16;
+  paint.fillStyle = '#ffd166';
+  // Three points on a band
+  for (const [x, y, w, h] of [[-4, 0, 2, 4], [-1, -1, 2, 5], [2, 0, 2, 4], [-4, 3, 8, 2]]) {
+    paint.fillRect(centreX + x * unit, top + y * unit, w * unit, h * unit);
+  }
+}
+
+function drawCritter(player, now, leader) {
+  const spot = glide(player, now);
+  const size = tile * 3.3;
+  const centreX = (spot.x + 0.5) * tile;
+  const floor = (spot.y + 1.35) * tile;
+  const moving = now - (glides.get(player.seat)?.at || 0) < STEP_MS * 1.5;
+  const hop = stillPreferred || !moving ? 0 : Math.abs(Math.sin(now / 90 + player.seat)) * tile * 0.3;
+  // Everyone blinks now and then, each at their own moment
+  const blinking = (now + player.seat * 730) % 3200 < 130;
+
+  paint.fillStyle = 'rgb(10 5 25 / 35%)';
+  paint.beginPath();
+  paint.ellipse(centreX, floor - tile * 0.1, size * 0.3, size * 0.09, 0, 0, Math.PI * 2);
+  paint.fill();
+  paint.imageSmoothingEnabled = false;
+  const top = floor - size - hop;
+  paint.drawImage(Critters.sprite(player.seat, COLOURS[player.seat], blinking), centreX - size / 2, top, size, size);
+
+  // Names keep their place on screen even beside the top edge
+  const label = player.seat === state.you ? 'you' : player.name;
+  paint.font = `600 ${tile * 0.85}px 'Pixelify Sans', monospace`;
+  paint.textAlign = 'center';
+  paint.lineWidth = 3;
+  paint.strokeStyle = '#1b1030';
+  const labelY = Math.max(tile, top - 1);
+  paint.strokeText(label, centreX, labelY);
+  paint.fillStyle = '#fff6e9';
+  paint.fillText(label, centreX, labelY);
+  if (leader) drawCrown(centreX, Math.max(0, labelY - tile * 1.8));
+}
+
+function frame(now) {
   if (state) {
-    for (let index = 0; index < SIZE * SIZE; index += 1) {
-      const owner = Number(state.board[index]);
-      paint.fillStyle = COLOURS[owner];
-      paint.fillRect((index % SIZE) * tile, Math.floor(index / SIZE) * tile, tile, tile);
-      // A thin gap between tiles keeps the grid readable
-      paint.fillStyle = 'rgb(24 15 43 / 28%)';
-      paint.fillRect((index % SIZE) * tile, Math.floor(index / SIZE) * tile, tile, 1);
-      paint.fillRect((index % SIZE) * tile, Math.floor(index / SIZE) * tile, 1, tile);
-    }
-    state.players.forEach(drawCritter);
+    drawBoard(now);
+    const [first, second] = state.scores;
+    const leader = state.phase === 'playing' && second && first.tiles > second.tiles ? first.seat : null;
+    // Critters lower on the board are drawn last so they overlap the ones behind
+    [...state.players].sort((a, b) => a.y - b.y).forEach((player) => drawCritter(player, now, player.seat === leader));
     sparks = sparks.filter((spark) => spark.life > 0);
     for (const spark of sparks) {
       paint.globalAlpha = spark.life;
       paint.fillStyle = spark.colour;
-      paint.fillRect(spark.x, spark.y, 6, 6);
+      paint.fillRect(spark.x, spark.y, 7, 7);
       spark.x += spark.dx;
       spark.y += spark.dy;
-      spark.life -= 0.025;
+      // A little gravity makes the burst fall like confetti
+      spark.dy += 0.12;
+      spark.life -= 0.022;
     }
     paint.globalAlpha = 1;
   }
   requestAnimationFrame(frame);
 }
 
+/** A critter as an ordinary picture, for use outside the board. */
+function portrait(seat, className) {
+  const image = element('img', '', className);
+  image.src = Critters.sprite(seat, COLOURS[seat]).toDataURL();
+  image.alt = '';
+  return image;
+}
+
 function update(next) {
   const phaseChanged = state?.phase !== next.phase;
+  const now = performance.now();
+  // Remember where everyone was, so their next step can be animated
+  for (const player of next.players) {
+    const before = state?.players.find((each) => each.seat === player.seat);
+    if (before && (before.x !== player.x || before.y !== player.y)) {
+      // A jump of more than one tile is a new round starting, not a step
+      const stepped = Math.abs(before.x - player.x) + Math.abs(before.y - player.y) === 1;
+      glides.set(player.seat, { fromX: stepped ? before.x : player.x, fromY: stepped ? before.y : player.y, at: now });
+    }
+  }
+  for (let index = 0; index < SIZE * SIZE; index += 1) {
+    if (state && state.board[index] !== next.board[index]) paintedAt[index] = now;
+  }
   state = next;
   const { phase, scores, players, you, host, msLeft } = state;
   const isHost = you === host;
@@ -132,29 +207,38 @@ function update(next) {
   $('.pad').classList.toggle('idle', phase === 'lobby' || phase === 'results');
   $('#waiting').hidden = isHost;
 
-  $('#scores').replaceChildren(
-    ...scores.map((score) => {
-      const share = Math.round((score.tiles / (SIZE * SIZE)) * 100);
-      const row = element('li', `${score.name} ${share}%`, score.seat === you ? 'me' : '');
-      row.style.setProperty('--seat', COLOURS[score.seat]);
-      const level = players.find((player) => player.seat === score.seat)?.level;
-      if (level) {
-        row.append(element('small', ` ${level} bot`));
-        if (canManage) {
+  // The score cards are only rebuilt when something on them changes
+  const signature = JSON.stringify([scores, players.map((player) => player.level), canManage, you]);
+  if (signature !== scoresShown) {
+    scoresShown = signature;
+    $('#scores').replaceChildren(
+      ...scores.map((score) => {
+        const share = Math.round((score.tiles / (SIZE * SIZE)) * 100);
+        const row = element('li', '', score.seat === you ? 'me' : '');
+        row.style.setProperty('--seat', COLOURS[score.seat]);
+        row.style.setProperty('--share', `${share}%`);
+        const level = players.find((player) => player.seat === score.seat)?.level;
+        const who = element('span', score.name, 'who');
+        if (level) who.append(element('small', ` ${level} bot`));
+        row.append(portrait(score.seat), who, element('strong', `${share}%`));
+        if (level && canManage) {
           const removeButton = element('button', '×');
           removeButton.setAttribute('aria-label', `Remove ${score.name}`);
           removeButton.addEventListener('click', () => send({ type: 'removeBot', seat: score.seat }));
           row.append(removeButton);
         }
-      }
-      return row;
-    }),
-  );
+        return row;
+      }),
+    );
+  }
 
   if (phase === 'results') {
     const best = scores[0];
     const tied = scores.filter((score) => score.tiles === best.tiles).length > 1;
     $('#winner').textContent = tied ? "It's a tie!" : `${best.name} takes it!`;
+    $('#champions').replaceChildren(
+      ...scores.filter((score) => score.tiles === best.tiles).map((score) => portrait(score.seat)),
+    );
     if (phaseChanged && !tied) {
       for (let i = 0; i < 5; i += 1) burst(Math.random() * board.width, Math.random() * board.height, COLOURS[best.seat], 30);
     }
@@ -237,5 +321,7 @@ board.addEventListener('pointermove', (event) => {
 });
 window.addEventListener('pointerup', () => (swipeFrom = null));
 
+// The whole cast bobs along on the start screen
+$('#parade').replaceChildren(...Critters.ANIMALS.map((_, index) => portrait(index + 1)));
 showLeaders();
 requestAnimationFrame(frame);
