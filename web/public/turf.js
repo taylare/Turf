@@ -1,6 +1,7 @@
 'use strict';
 
 const SIZE = 28;
+const MAX_PLAYERS = 8;
 // Matches the colours used by the replay. Seat 0 is unclaimed ground
 const COLOURS = ['#2a1d44', '#ff6b6b', '#4dd4ac', '#ffd166', '#6ea8fe', '#f78fd2', '#ff9f45', '#b69cff', '#a8e05f'];
 // Pixel critters: k is the outline, c the player's colour, w the muzzle
@@ -124,6 +125,11 @@ function update(next) {
   $('#start').hidden = !(phase === 'lobby' && isHost);
   $('#results').hidden = phase !== 'results';
   $('#again').hidden = !isHost;
+  // Only the host manages bots, and only between rounds
+  const canManage = isHost && (phase === 'lobby' || phase === 'results');
+  $('#bots').hidden = !canManage || players.length >= MAX_PLAYERS;
+  // The arrows are only useful while playing
+  $('.pad').classList.toggle('idle', phase === 'lobby' || phase === 'results');
   $('#waiting').hidden = isHost;
 
   $('#scores').replaceChildren(
@@ -131,6 +137,16 @@ function update(next) {
       const share = Math.round((score.tiles / (SIZE * SIZE)) * 100);
       const row = element('li', `${score.name} ${share}%`, score.seat === you ? 'me' : '');
       row.style.setProperty('--seat', COLOURS[score.seat]);
+      const level = players.find((player) => player.seat === score.seat)?.level;
+      if (level) {
+        row.append(element('small', ` ${level} bot`));
+        if (canManage) {
+          const removeButton = element('button', '×');
+          removeButton.setAttribute('aria-label', `Remove ${score.name}`);
+          removeButton.addEventListener('click', () => send({ type: 'removeBot', seat: score.seat }));
+          row.append(removeButton);
+        }
+      }
       return row;
     }),
   );
@@ -186,6 +202,9 @@ $('#join').addEventListener('submit', (event) => {
   if (!socket || socket.readyState === WebSocket.CLOSED) connect($('#name').value, $('#code').value.trim());
 });
 $('#start').addEventListener('click', () => send({ type: 'start' }));
+for (const button of document.querySelectorAll('[data-level]')) {
+  button.addEventListener('click', () => send({ type: 'addBot', level: button.dataset.level }));
+}
 $('#again').addEventListener('click', () => send({ type: 'start' }));
 $('#invite').addEventListener('click', () => {
   const link = `${location.origin}/?game=${state.code}`;

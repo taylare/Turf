@@ -51,3 +51,10 @@ button { cursor: pointer; }
 #toast { position: fixed; top: 12px; left: 50%; translate: -50%; width: max-content; max-width: 90vw; margin: 0; padding: 10px 16px; border-radius: 10px; background: var(--cream); color: var(--night); z-index: 2; }
 @keyframes rise { from { opacity: 0; translate: 0 16px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+#bots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; padding: 0; border: 0; }
+#bots legend { margin-bottom: 6px; color: var(--haze); }
+#bots button { padding: 10px; border: 1px solid var(--haze); background: var(--plot); color: var(--cream); }
+#scores small { font-weight: 400; }
+#scores li button { margin-left: 6px; padding: 0 2px; border: 0; background: none; color: inherit; font-weight: 700; }
+.pad.idle { display: none; }
