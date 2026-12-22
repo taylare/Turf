@@ -119,7 +119,7 @@ function drawCritter(player, now, leader) {
   paint.fill();
   paint.imageSmoothingEnabled = false;
   const top = floor - size - hop;
-  paint.drawImage(Critters.sprite(player.seat, COLOURS[player.seat], blinking), centreX - size / 2, top, size, size);
+  paint.drawImage(Critters.sprite(player.animal, COLOURS[player.seat], blinking), centreX - size / 2, top, size, size);
 
   // Names keep their place on screen even beside the top edge
   const label = player.seat === state.you ? 'you' : player.name;
@@ -165,9 +165,9 @@ function frame(now) {
 }
 
 /** A critter as an ordinary picture, for use outside the board. */
-function portrait(seat, className) {
+function portrait(seat, animal, className) {
   const image = element('img', '', className);
-  image.src = Critters.sprite(seat, COLOURS[seat]).toDataURL();
+  image.src = Critters.sprite(animal, COLOURS[seat]).toDataURL();
   image.alt = '';
   return image;
 }
@@ -220,7 +220,7 @@ function update(next) {
   $('#waiting').hidden = isHost;
 
   // The score cards are only rebuilt when something on them changes
-  const signature = JSON.stringify([scores, players.map((player) => player.level), canManage, you]);
+  const signature = JSON.stringify([scores, players.map((player) => [player.level, player.animal]), canManage, you]);
   if (signature !== scoresShown) {
     scoresShown = signature;
     $('#scores').replaceChildren(
@@ -229,10 +229,10 @@ function update(next) {
         const row = element('li', '', score.seat === you ? 'me' : '');
         row.style.setProperty('--seat', COLOURS[score.seat]);
         row.style.setProperty('--share', `${share}%`);
-        const level = players.find((player) => player.seat === score.seat)?.level;
+        const { level, animal } = players.find((player) => player.seat === score.seat);
         const who = element('span', score.name, 'who');
         if (level) who.append(element('small', ` ${level} bot`));
-        row.append(portrait(score.seat), who, element('strong', `${share}%`));
+        row.append(portrait(score.seat, animal), who, element('strong', `${share}%`));
         if (level && canManage) {
           const removeButton = element('button', '×');
           removeButton.setAttribute('aria-label', `Remove ${score.name}`);
@@ -249,7 +249,7 @@ function update(next) {
     const tied = scores.filter((score) => score.tiles === best.tiles).length > 1;
     $('#winner').textContent = tied ? "It's a tie!" : `${best.name} takes it!`;
     $('#champions').replaceChildren(
-      ...scores.filter((score) => score.tiles === best.tiles).map((score) => portrait(score.seat)),
+      ...scores.filter((score) => score.tiles === best.tiles).map((score) => portrait(score.seat, players.find((player) => player.seat === score.seat).animal)),
     );
     if (phaseChanged && !tied) {
       for (let i = 0; i < 5; i += 1) burst(Math.random() * board.width, Math.random() * board.height, COLOURS[best.seat], 30);
@@ -334,6 +334,6 @@ board.addEventListener('pointermove', (event) => {
 window.addEventListener('pointerup', () => (swipeFrom = null));
 
 // The whole cast bobs along on the start screen
-$('#parade').replaceChildren(...Critters.ANIMALS.map((_, index) => portrait(index + 1)));
+$('#parade').replaceChildren(...Critters.ANIMALS.map((_, index) => portrait(index + 1, index)));
 showLeaders();
 requestAnimationFrame(frame);

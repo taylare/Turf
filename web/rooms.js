@@ -8,12 +8,23 @@ const TICK_MS = 140;
 const COUNTDOWN_MS = 3000;
 const ROUND_MS = 90_000;
 const MAX_ROOMS = 200;
+// How many critters the browser knows how to draw
+const ANIMAL_COUNT = 8;
 // How often a picture of the board is kept for the replay
 const TICKS_PER_FRAME = 5;
 // Room codes skip letters and numbers that look alike
 const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 const newCode = () => Array.from({ length: 4 }, () => CODE_LETTERS[crypto.randomInt(CODE_LETTERS.length)]).join('');
+
+/** A random critter nobody else at the table has, and ideally not the same one again. */
+function pickAnimal(room, player) {
+  const taken = new Set(room.players.filter((each) => each !== player).map((each) => each.animal));
+  const free = Array.from({ length: ANIMAL_COUNT }, (_, index) => index).filter((index) => !taken.has(index));
+  const different = free.filter((index) => index !== player.animal);
+  const choices = different.length ? different : free;
+  return choices[crypto.randomInt(choices.length)];
+}
 
 /** Keeps every game in memory and runs its clock. */
 function createRooms({ saveRound = async () => null, tickMs = TICK_MS, countdownMs = COUNTDOWN_MS, roundMs = ROUND_MS } = {}) {
@@ -36,7 +47,7 @@ function createRooms({ saveRound = async () => null, tickMs = TICK_MS, countdown
         you: player.seat,
         host: hostOf(room).seat,
         board: room.board.join(''),
-        players: room.players.map(({ seat, name, x, y, level = null }) => ({ seat, name, x, y, level })),
+        players: room.players.map(({ seat, name, animal, x, y, level = null }) => ({ seat, name, animal, x, y, level })),
         scores: scores(room.board, room.players),
         msLeft: Math.max(0, room.endsAt - Date.now()),
         replay: room.replay,
@@ -80,6 +91,7 @@ function createRooms({ saveRound = async () => null, tickMs = TICK_MS, countdown
     while (room.players.some((player) => player.seat === seat)) seat += 1;
     const player = { seat, ...details };
     room.players.push(player);
+    player.animal = pickAnimal(room, player);
     spawn(room.board, player);
     return player;
   }
@@ -104,6 +116,7 @@ function createRooms({ saveRound = async () => null, tickMs = TICK_MS, countdown
     room.replay = null;
     room.players.forEach((each) => {
       spawn(room.board, each);
+      each.animal = pickAnimal(room, each);
       // Bots forget what they were doing last round
       each.plan = [];
     });

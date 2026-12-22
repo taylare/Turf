@@ -2,7 +2,7 @@
 
 /**
  * Pixel critters, built from simple shapes and then outlined and shaded.
- * Each seat gets its own animal, wearing that player's colour.
+ * The server picks each player's animal, which wears their seat colour.
  */
 const Critters = (() => {
   const GRID = 24;
@@ -115,10 +115,10 @@ const Critters = (() => {
 
   const cache = new Map();
 
-  /** The picture for a seat (1 to 8) in the given colour, built once and reused. */
-  function sprite(seat, colour, blinking = false) {
-    const key = `${seat}:${colour}:${blinking}`;
-    if (!cache.has(key)) cache.set(key, build(ANIMALS[(seat - 1) % ANIMALS.length], colour, blinking));
+  /** The picture of an animal (by its place in the list) in a colour, built once and reused. */
+  function sprite(animal, colour, blinking = false) {
+    const key = `${animal}:${colour}:${blinking}`;
+    if (!cache.has(key)) cache.set(key, build(ANIMALS[animal % ANIMALS.length], colour, blinking));
     return cache.get(key);
   }
 
