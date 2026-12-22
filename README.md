@@ -4,7 +4,8 @@ A quick multiplayer game of claiming territory, played in the browser on phones 
 
 Paint the ground you run over. Fence an area in and everything inside it becomes yours,
 even ground a rival had claimed. Whoever holds the most after 90 seconds wins.
-Two to eight players join with a four letter code or an invite link, and solo practice works too.
+Up to eight players join with a four letter code or an invite link.
+Short on players? The host can add Easy, Medium or Hard bots. Wins against bots stay off the leaderboard's win count.
 
 - `web/`: Node (Express and WebSockets) runs the live games and serves the page.
 - `replay/`: Python (FastAPI and Pillow) draws an animated replay of each round and keeps the leaderboard.
