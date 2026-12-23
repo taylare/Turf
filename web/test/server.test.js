@@ -39,7 +39,8 @@ test('two players share a room and play a round to the end', async () => {
   const guest = await connect(url);
   const joined = guest.until((message) => message.players?.length === 2);
   guest.say({ type: 'join', name: 'Tracey', code });
-  assert.equal((await joined).you, 2);
+  const { you, host: hostSeat } = await joined;
+  assert.notEqual(you, hostSeat);
 
   const finished = host.until((message) => message.replay);
   host.say({ type: 'start' });
@@ -71,7 +72,7 @@ test('the host can add and remove bots, and they play the round', async () => {
   assert.deepEqual(players.map((player) => player.level), [null, 'hard', 'easy']);
 
   const trimmed = host.until((message) => message.players?.length === 2);
-  host.say({ type: 'removeBot', seat: 3 });
+  host.say({ type: 'removeBot', seat: players[2].seat });
   await trimmed;
 
   const finished = host.until((message) => message.replay);

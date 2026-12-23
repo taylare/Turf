@@ -17,6 +17,12 @@ const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 const newCode = () => Array.from({ length: 4 }, () => CODE_LETTERS[crypto.randomInt(CODE_LETTERS.length)]).join('');
 
+/** A random free seat. The seat decides the colour and starting corner. */
+function pickSeat(taken) {
+  const free = Array.from({ length: MAX_PLAYERS }, (_, index) => index + 1).filter((seat) => !taken.has(seat));
+  return free[crypto.randomInt(free.length)];
+}
+
 /** A random critter nobody else at the table has, and ideally not the same one again. */
 function pickAnimal(room, player) {
   const taken = new Set(room.players.filter((each) => each !== player).map((each) => each.animal));
@@ -85,11 +91,9 @@ function createRooms({ saveRound = async () => null, tickMs = TICK_MS, countdown
     broadcast(room);
   }
 
-  /** Give a player the lowest free seat, which also decides their colour. */
+  /** Add a player in a random free seat. */
   function seatPlayer(room, details) {
-    let seat = 1;
-    while (room.players.some((player) => player.seat === seat)) seat += 1;
-    const player = { seat, ...details };
+    const player = { seat: pickSeat(new Set(room.players.map((each) => each.seat))), ...details };
     room.players.push(player);
     player.animal = pickAnimal(room, player);
     spawn(room.board, player);
@@ -114,7 +118,11 @@ function createRooms({ saveRound = async () => null, tickMs = TICK_MS, countdown
     if (player !== hostOf(room) || isRunning(room)) return;
     room.board = createBoard();
     room.replay = null;
+    // Everyone draws a new colour and corner each round
+    const taken = new Set();
     room.players.forEach((each) => {
+      each.seat = pickSeat(taken);
+      taken.add(each.seat);
       spawn(room.board, each);
       each.animal = pickAnimal(room, each);
       // Bots forget what they were doing last round
