@@ -326,8 +326,24 @@ document.addEventListener('keydown', (event) => {
   turn(direction);
 });
 for (const button of document.querySelectorAll('[data-direction]')) {
-  button.addEventListener('pointerdown', () => turn(button.dataset.direction));
+  button.addEventListener('pointerdown', () => {
+    turn(button.dataset.direction);
+    button.classList.add('pressed');
+  });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) {
+    button.addEventListener(type, () => button.classList.remove('pressed'));
+  }
 }
+
+// The iPhone magnifier appears when a finger rests on the screen. Cancelling the touch stops it,
+// and steering still works because it listens for pointer events
+$('#game').addEventListener(
+  'touchstart',
+  (event) => {
+    if (document.body.classList.contains('in-round')) event.preventDefault();
+  },
+  { passive: false },
+);
 
 // A long press on the game must not start selecting or open a menu
 for (const type of ['contextmenu', 'selectstart', 'dblclick']) {

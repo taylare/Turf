@@ -57,7 +57,7 @@ button { cursor: pointer; }
 .pad { display: grid; grid-template-columns: repeat(3, minmax(0, 96px)); gap: 8px; justify-content: center; touch-action: none; }
 .pad button { display: grid; place-items: center; height: 62px; border: 0; background: var(--plot); color: var(--cream); touch-action: none; }
 .pad svg { width: 24px; height: 24px; fill: currentColor; pointer-events: none; }
-.pad button:active { background: var(--sun); color: var(--night); }
+.pad button:active, .pad button.pressed { background: var(--sun); color: var(--night); }
 .pad [data-direction='up'] { grid-column: 2; }
 .pad [data-direction='left'] { grid-column: 1; }
 /* A keyboard handles the steering on larger screens */
@@ -118,3 +118,7 @@ body { padding-bottom: env(safe-area-inset-bottom); -webkit-tap-highlight-color:
 #toast { pointer-events: none; }
 #toast.flash { background: var(--sun); font: 600 1.4rem 'Pixelify Sans', monospace; animation: flash 0.4s ease-in-out 6 alternate; }
 @keyframes flash { to { background: #ff6b6b; scale: 1.08; } }
+
+/* No text selection anywhere except the boxes you type in */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input { -webkit-user-select: text; user-select: text; }
