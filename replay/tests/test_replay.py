@@ -24,4 +24,5 @@ def test_bots_stay_off_the_leaderboard(tmp_path, monkeypatch):
 
     client.post("/rounds", json={"frames": ["0" * 784], "results": results})
 
-    assert client.get("/leaderboard").json() == [{"name": "Valerie", "wins": 0, "best": 90}]
+    # Valerie only played a bot, so has no win and is not listed
+    assert client.get("/leaderboard").json() == []

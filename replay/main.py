@@ -89,5 +89,5 @@ def replay(name: str):
 @app.get("/leaderboard")
 def leaderboard():
     with closing(database()) as connection:
-        rows = connection.execute("SELECT name, wins, best FROM players ORDER BY wins DESC, best DESC LIMIT 10")
+        rows = connection.execute("SELECT name, wins, best FROM players WHERE wins > 0 ORDER BY wins DESC, best DESC LIMIT 10")
         return [{"name": name, "wins": wins, "best": best} for name, wins, best in rows]
