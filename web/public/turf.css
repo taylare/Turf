@@ -113,3 +113,8 @@ body { padding-bottom: env(safe-area-inset-bottom); -webkit-tap-highlight-color:
   .in-round .bar, .in-round #scores { grid-column: 2; }
   .in-round .pad { grid-column: 2; align-self: end; }
 }
+
+/* The last-seconds warning flashes, and never gets in the way of a swipe */
+#toast { pointer-events: none; }
+#toast.flash { background: var(--sun); font: 600 1.4rem 'Pixelify Sans', monospace; animation: flash 0.4s ease-in-out 6 alternate; }
+@keyframes flash { to { background: #ff6b6b; scale: 1.08; } }

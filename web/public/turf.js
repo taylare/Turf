@@ -14,6 +14,8 @@ const tile = board.width / SIZE;
 // Matches the server clock, so critters glide from one tile to the next
 const STEP_MS = 140;
 const POP_MS = 220;
+// When to warn that the round is nearly over
+const WARNING_SECONDS = 15;
 const stillPreferred = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let socket = null;
@@ -29,8 +31,9 @@ let scoresShown = '';
 let countdownEndsAt = 0;
 let toastTimer;
 
-function toast(message) {
+function toast(message, style = '') {
   $('#toast').textContent = message;
+  $('#toast').className = style;
   $('#toast').hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => ($('#toast').hidden = true), 3500);
@@ -174,6 +177,9 @@ function portrait(seat, animal, className) {
 
 function update(next) {
   const phaseChanged = state?.phase !== next.phase;
+  const warningMs = WARNING_SECONDS * 1000;
+  const nearlyOver = state?.phase === 'playing' && next.phase === 'playing' && state.msLeft > warningMs && next.msLeft <= warningMs;
+  if (nearlyOver) toast(`${WARNING_SECONDS} seconds left!`, 'flash');
   const now = performance.now();
   // Remember where everyone was, so their next step can be animated
   for (const player of next.players) {
