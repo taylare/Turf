@@ -42,8 +42,13 @@ test('two players share a room and play a round to the end', async () => {
   const { you, host: hostSeat } = await joined;
   assert.notEqual(you, hostSeat);
 
+  const looks = (message) => message.players.map(({ seat, animal }) => ({ seat, animal }));
+  const before = looks(await joined);
+  const started = host.until((message) => message.phase === 'countdown');
   const finished = host.until((message) => message.replay);
   host.say({ type: 'start' });
+  // Pressing start must not swap anyone's critter or colour
+  assert.deepEqual(looks(await started), before);
   assert.equal((await finished).phase, 'results');
   assert.equal(saved[0].results.length, 2);
 

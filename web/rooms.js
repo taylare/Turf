@@ -17,10 +17,12 @@ const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 const newCode = () => Array.from({ length: 4 }, () => CODE_LETTERS[crypto.randomInt(CODE_LETTERS.length)]).join('');
 
-/** A random free seat. The seat decides the colour and starting corner. */
-function pickSeat(taken) {
+/** A random free seat, avoiding the last one if possible. The seat decides the colour and starting corner. */
+function pickSeat(taken, previous) {
   const free = Array.from({ length: MAX_PLAYERS }, (_, index) => index + 1).filter((seat) => !taken.has(seat));
-  return free[crypto.randomInt(free.length)];
+  const different = free.filter((seat) => seat !== previous);
+  const choices = different.length ? different : free;
+  return choices[crypto.randomInt(choices.length)];
 }
 
 /** A random critter nobody else at the table has, and ideally not the same one again. */
@@ -118,13 +120,16 @@ function createRooms({ saveRound = async () => null, tickMs = TICK_MS, countdown
     if (player !== hostOf(room) || isRunning(room)) return;
     room.board = createBoard();
     room.replay = null;
-    // Everyone draws a new colour and corner each round
+    // A rematch deals new looks. The first round keeps what everyone saw while waiting
+    const rematch = room.phase === 'results';
     const taken = new Set();
     room.players.forEach((each) => {
-      each.seat = pickSeat(taken);
-      taken.add(each.seat);
+      if (rematch) {
+        each.seat = pickSeat(taken, each.seat);
+        taken.add(each.seat);
+        each.animal = pickAnimal(room, each);
+      }
       spawn(room.board, each);
-      each.animal = pickAnimal(room, each);
       // Bots forget what they were doing last round
       each.plan = [];
     });
